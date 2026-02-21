@@ -1,0 +1,131 @@
+package com.example.secureexam;
+
+import android.annotation.SuppressLint;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+public class MainActivity extends AppCompatActivity {
+
+    private LinearLayout homeLayout;
+    private WebView webView;
+    private EditText linkInput;
+
+    private boolean examStarted = false;
+    private String testUrl = "";
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // Prevent screenshots
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE);
+
+        // Keep screen ON
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        setContentView(R.layout.activity_main);
+
+        homeLayout = findViewById(R.id.homeLayout);
+        webView = findViewById(R.id.webView);
+        linkInput = findViewById(R.id.linkInput);
+        Button startBtn = findViewById(R.id.startBtn);
+
+        startBtn.setOnClickListener(v -> {
+            testUrl = linkInput.getText().toString().trim();
+            if (!testUrl.isEmpty()) {
+                startExam();
+            }
+        });
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void startExam() {
+
+        homeLayout.setVisibility(View.GONE);
+        webView.setVisibility(View.VISIBLE);
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+
+        webView.setWebViewClient(new WebViewClient() {
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+
+                // Start monitoring ONLY when actual form page loads
+                if (url.contains("viewform")) {
+                    examStarted = true;
+                }
+
+                // Disable text selection
+                webView.evaluateJavascript(
+                        "javascript:(function() {" +
+                                "document.body.style.userSelect='none';" +
+                                "document.body.style.webkitUserSelect='none';" +
+                                "})();", null);
+            }
+        });
+
+        webView.setOnLongClickListener(v -> true);
+        webView.setLongClickable(false);
+
+        webView.loadUrl(testUrl);
+    }
+
+    private void showViolationDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Rule Violated")
+                .setMessage("You attempted to leave the exam. Test will be closed.")
+                .setCancelable(false)
+                .setPositiveButton("OK", (dialog, which) -> finish())
+                .show();
+    }
+
+
+    public void onBackPressedDispatcher() {
+        super.getOnBackPressedDispatcher();
+        new AlertDialog.Builder(this)
+                .setTitle("Exit App")
+                .setMessage("Are you sure you want to exit?")
+                .setPositiveButton("Yes", (dialog, which) -> finish())
+                .setNegativeButton("No", null)
+                .show();
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (examStarted) {
+            showViolationDialog();
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (examStarted) {
+            showViolationDialog();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+}
